@@ -1,0 +1,120 @@
+openapi: 3.0.3
+info:
+  title: Country Search API
+  version: 1.0.0
+  description: |
+    Looks up a country by name and returns its capital, currency and
+    population. Answers are cached in memory; cache misses are fetched from
+    the REST Countries API (https://restcountries.com).
+servers:
+  - url: http://localhost:8000
+paths:
+  /api/countries/search:
+    get:
+      summary: Search for a country by name
+      description: |
+        Returns the single best match for `name`. Matching ignores case and
+        extra whitespace, and covers common, official, alternate and native
+        names. When several countries match, the order of preference is: exact
+        common name, exact official name, exact alternate name, common name
+        starting with the query, then the first match alphabetically.
+      operationId: searchCountry
+      parameters:
+        - name: name
+          in: query
+          required: true
+          description: Country name, or part of one. 1 to 100 characters after trimming.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 100
+          examples:
+            common:
+              value: India
+            official:
+              value: Republic of India
+            alternate:
+              value: USA
+      responses:
+        "200":
+          description: The best-matching country.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Country"
+              example:
+                name: India
+                capital: New Delhi
+                currency: "₹"
+                population: 1380004385
+        "400":
+          description: "`name` is missing, blank, longer than 100 characters, or has control characters."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: "invalid country name: the name query parameter is required"
+        "404":
+          description: No country matches `name`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: no country matches the given name
+        "405":
+          description: A method other than GET or HEAD was used. Plain-text body, with an `Allow` header.
+        "502":
+          description: The upstream API failed (unreachable, rejected the API key, or sent an invalid response).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: the country data provider is unavailable
+        "503":
+          description: The upstream API is rate limiting requests.
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying.
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: the country data provider is busy; retry shortly
+        "504":
+          description: The upstream API did not answer within UPSTREAM_TIMEOUT.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: the country data provider did not respond in time
+components:
+  schemas:
+    Country:
+      type: object
+      required: [name, capital, currency, population]
+      properties:
+        name:
+          type: string
+          description: Common name of the country.
+        capital:
+          type: string
+          description: Primary capital city. Empty when the country has none.
+        currency:
+          type: string
+          description: Symbol of the country's first currency, or its ISO 4217 code when there is no symbol. Empty when it has none.
+        population:
+          type: integer
+          format: int64
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
